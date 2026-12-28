@@ -1,0 +1,145 @@
+menu "ESP32 Find My Device Network (FHN V2)"
+
+    config FMDN_ENABLE_GATT
+        bool "Enable Google FMDN Beacon Actions GATT service (0xFE2C)"
+        default y
+        help
+            Expose the FMDN Beacon Actions characteristic (FE2C1238-...) for
+            authenticated Read Parameters, Ring, and Unwanted Tracking Protection.
+
+    config FMDN_ENABLE_DULT
+        bool "Enable DULT Accessory Non-Owner service"
+        default y
+        help
+            Expose the Detecting Unwanted Location Trackers (DULT) GATT service
+            (15190001-...) for non-owner identification and sound commands.
+
+    config FMDN_BUTTON_GPIO
+        int "Button GPIO (-1 to disable)"
+        range -1 48
+        default 9 if IDF_TARGET_ESP32C2 || IDF_TARGET_ESP32C3 || IDF_TARGET_ESP32C6 || IDF_TARGET_ESP32H2
+        default 0
+        help
+            Active-low button GPIO with internal pull-up. Short press stops
+            ringing/DULT sound; hold 10s for warning strobe, 13s for factory reset.
+            Set to -1 to disable button input.
+
+    config FMDN_LED_GPIO
+        int "Status LED GPIO (-1 to disable)"
+        range -1 48
+        default 2 if IDF_TARGET_ESP32
+        default 8 if IDF_TARGET_ESP32C3
+        default 15 if IDF_TARGET_ESP32C6
+        default -1
+        help
+            Status LED GPIO. Defaults to -1 on ESP32-S3, ESP32-H2, and ESP32-C2
+            where boards often use addressable RGB LEDs or omit a single-pin LED.
+
+    config FMDN_LED_ACTIVE_LOW
+        bool "Status LED is active-low"
+        default n
+        help
+            Enable if driving the LED GPIO low turns the LED on.
+
+    config FMDN_LED_HEARTBEAT
+        bool "Enable idle status LED heartbeat"
+        default y
+        help
+            Blink the status LED periodically when idle. Disable for maximum
+            battery life (ringing and factory-reset warning still use the LED).
+
+    config FMDN_BUZZER_GPIO
+        int "Optional passive buzzer GPIO (-1 to disable)"
+        range -1 48
+        default -1
+        help
+            GPIO connected to a piezo buzzer driven via LEDC PWM during ringing.
+
+    config FMDN_TX_POWER_DBM
+        int "BLE TX power (dBm)"
+        range -12 9
+        default 3
+        help
+            Transmit power applied to BLE advertising.
+
+    config FMDN_CALIBRATED_TX_POWER
+        int "Calibrated TX power at 1 meter (dBm)"
+        range -100 20
+        default -7
+        help
+            Reported in Beacon Actions Read Parameters and scan response.
+
+    config FMDN_MANUFACTURER_NAME
+        string "Manufacturer name (DULT)"
+        default "ESP32FindTracker"
+
+    config FMDN_MODEL_NAME
+        string "Model name (DULT / GAP)"
+        default "ESP32-FHN-V2"
+
+    config FMDN_FIRMWARE_REVISION
+        string "Firmware revision string"
+        default "2.1.0"
+
+    config FMDN_ADV_INTERVAL_MS
+        int "BLE advertising interval (ms)"
+        range 100 10000
+        default 2000
+        help
+            Interval between FMDN 0xFEAA advertisements. 2000 ms matches FHN guidance.
+
+    config FMDN_ENABLE_WIFI_SNTP
+        bool "Enable Wi-Fi SNTP clock sync"
+        depends on SOC_WIFI_SUPPORTED
+        default y if SOC_WIFI_SUPPORTED
+        help
+            Periodically or on-boot sync the FMDN clock against NTP over Wi-Fi
+            when Wi-Fi credentials and pair_date are provisioned in NVS.
+
+    config FMDN_SNTP_TIMEOUT_S
+        int "Wi-Fi SNTP sync timeout (seconds)"
+        range 5 60
+        default 15
+        help
+            Maximum time to wait for Wi-Fi connection and SNTP reply before
+            aborting and shutting Wi-Fi down.
+
+    config FMDN_ENABLE_APPLE_FINDMY
+        bool "Enable Apple Find My (OpenHaystack / AirTag) dual-network beacon"
+        default y
+        help
+            Allow provisioning 28-byte P-224 public keys to broadcast Apple
+            Find My offline-finding frames (0x004C) alongside Google FMDN.
+
+    config FMDN_APPLE_ROTATION_S
+        int "Apple Find My multi-key rotation period (seconds)"
+        range 60 86400
+        default 1024
+        help
+            Rotation interval when multiple Apple Find My keys are stored.
+
+    config FMDN_DUAL_GOOGLE_MS
+        int "BLE 4.2 legacy dual-network Google slot duration (ms)"
+        range 1000 60000
+        default 6000
+        help
+            Duration of the Google FMDN slot when time-multiplexing dual networks
+            on BLE 4.2 legacy targets (ESP32 Classic).
+
+    config FMDN_DUAL_APPLE_MS
+        int "BLE 4.2 legacy dual-network Apple slot duration (ms)"
+        range 1000 60000
+        default 4000
+        help
+            Duration of the Apple Find My slot when time-multiplexing dual networks
+            on BLE 4.2 legacy targets (ESP32 Classic).
+
+    config FMDN_SERIAL_IDLE_TIMEOUT_S
+        int "Serial provisioning idle timeout (seconds, 0 = always listen)"
+        range 0 3600
+        default 0
+        help
+            If greater than 0, suspend the serial provisioning task after this
+            many idle seconds without RX data to allow deeper power savings.
+
+endmenu

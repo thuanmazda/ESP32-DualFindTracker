@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>ESP32 Tracker</title>
+
+    <!-- Leaflet.js CSS -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin=""
+    />
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Material Icons -->
+    <link
+      href="https://fonts.googleapis.com/icon?family=Material+Icons+Round"
+      rel="stylesheet"
+    />
+    <!-- Leaflet.js JS -->
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin=""
+    ></script>
+
+    <style>
+      /* Full-screen reset */
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      }
+      #map {
+        width: 100%;
+        height: 100%;
+        z-index: 1;
+      }
+
+      /* Bottom card / sheet */
+      .bottom-sheet {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 1000;
+        background: #ffffff;
+        border-radius: 20px 20px 0 0;
+        box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.12);
+        padding: 20px 24px 28px;
+        max-height: 50vh;
+        overflow-y: auto;
+        transition: transform 0.3s ease;
+      }
+      /* Drag handle */
+      .drag-handle {
+        width: 36px;
+        height: 4px;
+        background: #d1d5db;
+        border-radius: 2px;
+        margin: 0 auto 14px;
+      }
+
+      /* History modal backdrop */
+      .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 2000;
+        display: none;
+        align-items: flex-end;
+        justify-content: center;
+      }
+      .modal-overlay.active {
+        display: flex;
+      }
+      .modal-content {
+        background: #fff;
+        border-radius: 20px 20px 0 0;
+        width: 100%;
+        max-width: 600px;
+        max-height: 70vh;
+        overflow-y: auto;
+        padding: 20px 24px 28px;
+        animation: slideUp 0.25s ease-out;
+      }
+      @keyframes slideUp {
+        from { transform: translateY(100%); }
+        to { transform: translateY(0); }
+      }
+
+      /* Pulse animation for the latest marker */
+      .pulse-marker {
+        width: 18px;
+        height: 18px;
+        background: #2563eb;
+        border: 3px solid #ffffff;
+        border-radius: 50%;
+        box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.35);
+        animation: pulse 2s infinite;
+      }
+      @keyframes pulse {
+        0%   { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.5); }
+        70%  { box-shadow: 0 0 0 14px rgba(37, 99, 235, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+      }
+
+      /* History list item */
+      .history-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 0;
+        border-bottom: 1px solid #f3f4f6;
+      }
+      .history-item:last-child {
+        border-bottom: none;
+      }
+      .time-dot {
+        min-width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #9ca3af;
+      }
+      .time-dot.first {
+        background: #22c55e;
+      }
+      .time-dot.latest {
+        background: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+      }
+
+      /* Shared utility for status badge */
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        padding: 4px 12px 4px 8px;
+        border-radius: 20px;
+      }
+      .badge-online {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .badge-offline {
+        background: #f3f4f6;
+        color: #6b7280;
+      }
+
+      /* ===== FAB (Floating Action Button) ===== */
+      .fab {
+        position: fixed;
+        bottom: 200px;
+        right: 20px;
+        z-index: 1500;
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        background: #2563eb;
+        color: #fff;
+        border: none;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
+      }
+      .fab:hover {
+        transform: scale(1.05);
+        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.5);
+      }
+      .fab:active {
+        transform: scale(0.95);
+      }
+      .fab .material-icons-round {
+        font-size: 28px;
+        transition: transform 0.3s ease;
+      }
+      /* Spinning animation for loading state */
+      .fab.spinning .material-icons-round {
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      /* Toast notification */
+      .toast {
+        position: fixed;
+        top: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 3000;
+        background: #1f2937;
+        color: #fff;
+        padding: 10px 20px;
+        border-radius: 12px;
+        font-size: 14px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        opacity: 0;
+        transition: opacity 0.3s ease;
+        pointer-events: none;
+      }
+      .toast.show {
+        opacity: 1;
+      }
+    </style>
+</head>
+<body>
+
+    <!-- ===== TOAST ===== -->
+    <div class="toast" id="toast"></div>
+
+    <!-- ===== MAP ===== -->
+    <div id="map"></div>
+
+    <!-- ===== FAB REFRESH BUTTON ===== -->
+    <button class="fab" id="fabRefresh" onclick="forceUpdate()" title="Refresh location data">
+        <span class="material-icons-round">refresh</span>
+    </button>
+
+    <!-- ===== BOTTOM SHEET ===== -->
+    <div class="bottom-sheet" id="bottomSheet">
+        <div class="drag-handle"></div>
+
+        <!-- Device name row -->
+        <div class="flex items-center justify-between mb-2">
+            <div>
+                <h2 class="text-lg font-semibold text-gray-900">ESP32 Tracker</h2>
+                <div id="statusBadgeContainer" class="mt-1"></div>
+            </div>
+            <span class="material-icons-round text-blue-600 text-3xl">track_changes</span>
+        </div>
+
+        <!-- Coordinates -->
+        <div class="text-xs text-gray-500 mb-3" id="coordsDisplay">--</div>
+
+        <!-- Buttons -->
+        <div class="flex gap-3 mt-2">
+            <button
+              id="historyBtn"
+              onclick="toggleHistory()"
+              class="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-sm font-medium text-gray-700 transition"
+            >
+                <span class="material-icons-round text-base">history</span>
+                <span>View History</span>
+            </button>
+        </div>
+
+        <!-- Footer note -->
+        <div class="mt-3 text-[11px] text-gray-400 text-center" id="updateNote">
+            Auto-updates every 30s
+        </div>
+    </div>
+
+    <!-- ===== HISTORY MODAL ===== -->
+    <div class="modal-overlay" id="historyModal" onclick="if(event.target===this) toggleHistory()">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-semibold text-gray-900">Location History</h3>
+                <button onclick="toggleHistory()" class="p-1 rounded-full hover:bg-gray-100 transition">
+                    <span class="material-icons-round text-gray-500">close</span>
+                </button>
+            </div>
+            <div id="historyList" class="text-sm text-gray-700">
+                <p class="text-gray-400 text-center py-6">No history data available.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        //  GLOBALS
+        // ============================================================
+        var map, latestMarker, historyMode = false;
+        var historyMarkers = [], historyPolyline = null;
+        var locations = [];
+        var isUpdating = false;  // prevent double-click on FAB
+
+        // Custom blue icon for latest position
+        var blueIcon = L.divIcon({
+            className: '',
+            html: '<div class="pulse-marker"></div>',
+            iconSize: [18, 18],
+            iconAnchor: [9, 9]
+        });
+
+        // Small gray icon for history points
+        var grayIcon = L.divIcon({
+            className: '',
+            html: '<div style="width:10px;height:10px;background:#9ca3af;border:2px solid #fff;border-radius:50%;"></div>',
+            iconSize: [10, 10],
+            iconAnchor: [5, 5]
+        });
+
+        // Green start icon
+        var startIcon = L.divIcon({
+            className: '',
+            html: '<div style="width:12px;height:12px;background:#22c55e;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(34,197,94,0.3);"></div>',
+            iconSize: [12, 12],
+            iconAnchor: [6, 6]
+        });
+
+        // ============================================================
+        //  TOAST
+        // ============================================================
+        function showToast(msg, duration) {
+            duration = duration || 2500;
+            var el = document.getElementById('toast');
+            el.textContent = msg;
+            el.classList.add('show');
+            setTimeout(function() {
+                el.classList.remove('show');
+            }, duration);
+        }
+
+        // ============================================================
+        //  INIT MAP
+        // ============================================================
+        function initMap() {
+            map = L.map('map', {
+                zoomControl: true,
+                attributionControl: true
+            }).setView([21.0285, 105.8542], 15);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>'
+            }).addTo(map);
+        }
+
+        // ============================================================
+        //  FETCH DATA
+        // ============================================================
+        function fetchData(callback) {
+            fetch('/api/data')
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    locations = data;
+                    if (callback) callback(data);
+                    renderLatest();
+                    if (historyMode) {
+                        renderHistoryList();
+                        renderHistoryOverlay();
+                    }
+                })
+                .catch(function(err) {
+                    console.error('[Fetch] Error:', err);
+                });
+        }
+
+        // ============================================================
+        //  FORCE UPDATE (FAB button)
+        // ============================================================
+        function forceUpdate() {
+            if (isUpdating) return;
+            isUpdating = true;
+
+            var fab = document.getElementById('fabRefresh');
+            fab.classList.add('spinning');
+            showToast('Updating location data...', 5000);
+
+            // Use the sync endpoint so we get data back directly
+            fetch('/api/force-update-sync', { method: 'POST' })
+                .then(function(r) { return r.json(); })
+                .then(function(result) {
+                    fab.classList.remove('spinning');
+                    isUpdating = false;
+
+                    if (result.status === 'ok' && result.data) {
+                        locations = result.data;
+                        renderLatest();
+                        if (historyMode) {
+                            renderHistoryList();
+                            renderHistoryOverlay();
+                        }
+                        showToast('Location updated successfully!', 2000);
+                    } else {
+                        showToast('Update failed: ' + (result.message || 'Unknown error'), 3000);
+                    }
+                })
+                .catch(function(err) {
+                    fab.classList.remove('spinning');
+                    isUpdating = false;
+                    console.error('[ForceUpdate] Error:', err);
+                    showToast('Connection error. Retrying...', 3000);
+
+                    // Fallback: try async endpoint then poll
+                    fetch('/api/force-update', { method: 'POST' })
+                        .then(function() {
+                            // Poll for new data after a delay
+                            setTimeout(function() {
+                                fetchData(function() {
+                                    showToast('Data refreshed via polling.', 2000);
+                                });
+                            }, 15000);
+                        })
+                        .catch(function(e2) {
+                            showToast('Update unavailable. Check server.', 3000);
+                        });
+                });
+        }
+
+        // ============================================================
+        //  RENDER LATEST (single marker)
+        // ============================================================
+        function renderLatest() {
+            if (!locations || locations.length === 0) return;
+
+            var last = locations[locations.length - 1];
+            var lat = parseFloat(last.lat);
+            var lng = parseFloat(last.lon);
+            var ts = last.timestamp || '';
+
+            // Update coords display
+            document.getElementById('coordsDisplay').textContent =
+                lat.toFixed(6) + ', ' + lng.toFixed(6);
+
+            // Update status
+            updateStatus(ts);
+
+            // Move / add latest marker
+            if (latestMarker) {
+                latestMarker.setLatLng([lat, lng]);
+            } else {
+                latestMarker = L.marker([lat, lng], { icon: blueIcon }).addTo(map);
+            }
+
+            // Pan map if not in history mode
+            if (!historyMode) {
+                map.setView([lat, lng], map.getZoom(), { animate: true });
+            }
+        }
+
+        // ============================================================
+        //  STATUS
+        // ============================================================
+        function updateStatus(ts) {
+            var container = document.getElementById('statusBadgeContainer');
+            if (!ts) {
+                container.innerHTML = '<span class="badge badge-offline"><span class="material-icons-round text-sm">schedule</span>No data</span>';
+                return;
+            }
+
+            var locTime = new Date(ts).getTime();
+            var now = Date.now();
+            var diffMin = (now - locTime) / 60000;
+
+            if (diffMin < 30) {
+                container.innerHTML =
+                    '<span class="badge badge-online">' +
+                    '<span class="material-icons-round text-sm" style="font-size:14px;">check_circle</span>Active</span>';
+            } else {
+                var t = new Date(ts);
+                var timeStr = t.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+                container.innerHTML =
+                    '<span class="badge badge-offline">' +
+                    '<span class="material-icons-round text-sm" style="font-size:14px;">schedule</span>Last seen at ' + timeStr + '</span>';
+            }
+        }
+
+        // ============================================================
+        //  HISTORY TOGGLE
+        // ============================================================
+        function toggleHistory() {
+            var modal = document.getElementById('historyModal');
+            var btn = document.getElementById('historyBtn');
+
+            if (!historyMode) {
+                // OPEN history
+                historyMode = true;
+                modal.classList.add('active');
+                btn.innerHTML = '<span class="material-icons-round text-base">close</span><span>Close History</span>';
+                renderHistoryList();
+                renderHistoryOverlay();
+            } else {
+                // CLOSE history
+                historyMode = false;
+                modal.classList.remove('active');
+                btn.innerHTML = '<span class="material-icons-round text-base">history</span><span>View History</span>';
+                clearHistoryOverlay();
+                // Re-center on latest
+                if (latestMarker) {
+                    var ll = latestMarker.getLatLng();
+                    map.setView([ll.lat, ll.lng], map.getZoom(), { animate: true });
+                }
+            }
+        }
+
+        // ============================================================
+        //  RENDER HISTORY LIST (modal)
+        // ============================================================
+        function renderHistoryList() {
+            var listEl = document.getElementById('historyList');
+            if (!locations || locations.length === 0) {
+                listEl.innerHTML = '<p class="text-gray-400 text-center py-6">No history data available.</p>';
+                return;
+            }
+
+            var html = '';
+            for (var i = 0; i < locations.length; i++) {
+                var loc = locations[i];
+                var lat = parseFloat(loc.lat);
+                var lng = parseFloat(loc.lon);
+                var ts = loc.timestamp || '';
+
+                var dotClass = 'time-dot';
+                if (i === 0) dotClass += ' first';
+                if (i === locations.length - 1) dotClass += ' latest';
+
+                var t = new Date(ts);
+                var dateStr = t.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                var timeStr = t.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+                html +=
+                    '<div class="history-item">' +
+                    '<div class="' + dotClass + '"></div>' +
+                    '<div class="flex-1 min-w-0">' +
+                    '<div class="font-medium">' + lat.toFixed(6) + ', ' + lng.toFixed(6) + '</div>' +
+                    '<div class="text-xs text-gray-400">' + dateStr + ' ' + timeStr + '</div>' +
+                    '</div>' +
+                    '<span class="material-icons-round text-gray-300 text-base">location_on</span>' +
+                    '</div>';
+            }
+
+            listEl.innerHTML = html;
+        }
+
+        // ============================================================
+        //  HISTORY OVERLAY ON MAP (polyline + extra markers)
+        // ============================================================
+        function renderHistoryOverlay() {
+            // Clear old overlay first
+            clearHistoryOverlay();
+
+            if (!locations || locations.length < 2) return;
+
+            var points = [];
+            for (var i = 0; i < locations.length; i++) {
+                var loc = locations[i];
+                var lat = parseFloat(loc.lat);
+                var lng = parseFloat(loc.lon);
+                points.push([lat, lng]);
+            }
+
+            // Draw polyline
+            historyPolyline = L.polyline(points, {
+                color: '#2563eb',
+                weight: 3,
+                opacity: 0.7,
+                dashArray: null
+            }).addTo(map);
+
+            // Add markers for intermediate points (not latest)
+            for (var j = 0; j < locations.length - 1; j++) {
+                var loc2 = locations[j];
+                var lat2 = parseFloat(loc2.lat);
+                var lng2 = parseFloat(loc2.lon);
+                var icon = (j === 0) ? startIcon : grayIcon;
+                var m = L.marker([lat2, lng2], { icon: icon }).addTo(map);
+                historyMarkers.push(m);
+            }
+
+            // Fit bounds to show all
+            if (points.length > 1) {
+                map.fitBounds(points, { padding: [40, 40], maxZoom: 16 });
+            }
+        }
+
+        function clearHistoryOverlay() {
+            // Remove polyline
+            if (historyPolyline) {
+                map.removeLayer(historyPolyline);
+                historyPolyline = null;
+            }
+            // Remove history markers
+            for (var i = 0; i < historyMarkers.length; i++) {
+                map.removeLayer(historyMarkers[i]);
+            }
+            historyMarkers = [];
+        }
+
+        // ============================================================
+        //  AUTO-UPDATE (every 30s)
+        // ============================================================
+        function startAutoUpdate() {
+            setInterval(function() {
+                fetchData();
+            }, 30000);
+        }
+
+        // ============================================================
+        //  INIT
+        // ============================================================
+        initMap();
+        fetchData(function() {
+            // Center map on latest after first load
+            if (locations && locations.length > 0) {
+                var last = locations[locations.length - 1];
+                map.setView([parseFloat(last.lat), parseFloat(last.lon)], 16);
+            }
+        });
+        startAutoUpdate();
+    </script>
+
+</body>
+</html>

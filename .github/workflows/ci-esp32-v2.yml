@@ -1,0 +1,101 @@
+name: CI - ESP32FirmwareV2 & Backend
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python-tests:
+    name: Python Unit Tests, BLE Selftest & Release Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt flask pyserial bleak
+
+      - name: Run backend unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Run BLE protocol selftest
+        run: python ESP32FirmwareV2/test/ble_test_client.py selftest
+
+      - name: Run public release hygiene audit
+        run: python scripts/public_release_audit.py --ci
+
+  firmware-host-tests:
+    name: Firmware Host C Unit & Fuzz Tests
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:v5.2.7
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile and run test_fmdn_core
+        working-directory: ESP32FirmwareV2
+        run: |
+          IDF_DIR="${IDF_PATH:-/opt/esp/idf}"
+          UECC_DIR="${IDF_DIR}/components/bootloader/subproject/components/micro-ecc/micro-ecc"
+          gcc -std=c11 -Wall -Wextra -Werror \
+            -Itest/fakes -Imain -Icomponents/secp160r1 -I"${UECC_DIR}" \
+            -D'esp_err_to_name(e)="ERR"' \
+            test/test_fmdn_core.c main/fmdn.c components/secp160r1/secp160r1.c \
+            -o /tmp/test_fmdn_core
+          /tmp/test_fmdn_core
+
+      - name: Compile and run test_gatt_parser
+        working-directory: ESP32FirmwareV2
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror \
+            -Itest/fakes -Imain \
+            test/test_gatt_parser.c main/fmdn_gatt.c main/dult.c \
+            -o /tmp/test_gatt_parser
+          /tmp/test_gatt_parser
+
+      - name: Compile and run test_apple_findmy
+        working-directory: ESP32FirmwareV2
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror \
+            -Itest/fakes -Imain \
+            test/test_apple_findmy.c main/apple_findmy.c \
+            -o /tmp/test_apple_findmy
+          /tmp/test_apple_findmy
+
+  firmware-esp32-matrix:
+    name: ESP-IDF Build (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:v5.2.7
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - esp32
+          - esp32c2
+          - esp32c3
+          - esp32c6
+          - esp32h2
+          - esp32s3
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build ESP32FirmwareV2 for ${{ matrix.target }}
+        working-directory: ESP32FirmwareV2
+        run: |
+          IDF_DIR="${IDF_PATH:-/opt/esp/idf}"
+          . "${IDF_DIR}/export.sh"
+          idf.py set-target ${{ matrix.target }}
+          idf.py build

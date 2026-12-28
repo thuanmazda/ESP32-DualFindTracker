@@ -1,0 +1,108 @@
+# Secrets, credentials, keys, and personal location data (NEVER commit)
+/Auth/secrets.json
+/Auth/secrets.json.*
+/Auth/rotating_trackers.json
+*.prov.json
+*.keys
+*.apple.json
+/locations.json
+.env
+.env.*
+!.env.example
+/example_data.json
+/DULT/OwnerLookup/Results
+
+# Local installers / archives
+ChromeSetup.exe
+*.zip
+
+# Legacy private analysis directories
+/Crypto
+/DynamicAnalysis
+
+# ESP32Firmware (legacy backup) build artifacts
+/ESP32Firmware/build/
+/ESP32Firmware/sdkconfig
+/ESP32Firmware/sdkconfig.old
+
+# ESP32FirmwareV2 build artifacts & host test binaries
+/ESP32FirmwareV2/build/
+/ESP32FirmwareV2/sdkconfig
+/ESP32FirmwareV2/sdkconfig.old
+/ESP32FirmwareV2/test/*.exe
+/ESP32FirmwareV2/test/test_fmdn_core
+/ESP32FirmwareV2/test/test_gatt_parser
+/ESP32FirmwareV2/test/test_apple_findmy
+
+# Android companion app build & local IDE files
+/ESP32_Android_App/.gradle/
+/ESP32_Android_App/.idea/
+/ESP32_Android_App/build/
+/ESP32_Android_App/app/build/
+/ESP32_Android_App/local.properties
+
+# Python & IDE caches
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+/.idea
+.vscode/
+
+# macOS / Xcode / Swift
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+*.icloud
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+build/
+DerivedData/
+*.moved-aside
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+Carthage/Build/
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+iOSInjectionProject/
+.build/
+Dependencies/
+.accio/
+Packages
+xcuserdata
+*.xcodeproj
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+!*.xcodeproj/xcshareddata/
+!*.xcodeproj/project.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+/*.gcno
+**/xcshareddata/WorkspaceSettings.xcsettings
