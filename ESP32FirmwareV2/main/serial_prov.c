@@ -848,7 +848,7 @@ void serial_prov_poll(void)
 
     case PROV_CMD_GET_APPLE:
         local.ok = true;
-        strncpy(local.apple_mac, "00:00:00:00:00:00", sizeof(local.apple_mac) - 1);
+        snprintf(local.apple_mac, sizeof(local.apple_mac), "00:00:00:00:00:00");
 #if defined(CONFIG_FMDN_ENABLE_APPLE_FINDMY) && CONFIG_FMDN_ENABLE_APPLE_FINDMY
         local.apple_enabled = apple_findmy_is_enabled() ? 1 : 0;
         local.apple_count = (unsigned int)apple_findmy_key_count();
