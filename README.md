@@ -1,72 +1,78 @@
-# ESP32 FindTracker (`GoogleFindMyTools` + `ESP32FirmwareV2`)
+<p align="right">
+  <strong>Tiếng Việt</strong> | <a href="README.en.md">English</a>
+</p>
 
-Open-source **Google Find Hub (FMDN v1.3)** & **Apple Find My (OpenHaystack / `SECP224r1`)** dual-network Bluetooth tracker firmware for ESP32 SoCs, paired with an upgraded Python backend, UART provisioning CLI, Flask + Leaflet web map, and Android companion WebView app.
+# ESP32 DualFindTracker (`GoogleFindMyTools` + `ESP32FirmwareV2`)
+
+Firmware theo dõi Bluetooth **đa mạng** mã nguồn mở hỗ trợ đồng thời **Google Find Hub (FHN v1.3)** và **Apple Find My (OpenHaystack / `SECP224r1`)** trên **một bo mạch ESP32 đơn lẻ** (không cần hàn thêm linh kiện ngoài), đi kèm backend Python nâng cấp, công cụ nạp khóa qua USB Serial, bản đồ web Flask + Leaflet và ứng dụng Android WebView.
 
 > [!NOTE]
-> **GPL-3.0 §5(a) Modification Notice:** This project is a modified derivative of [leonboe1/GoogleFindMyTools](https://github.com/leonboe1/GoogleFindMyTools) (Copyright © 2024 Leon Böttger), licensed under the **GNU General Public License v3.0** ([LICENSE](LICENSE)). Major additions (2025–2026) include `ESP32FirmwareV2` (v2.1.0 rotating `SECP160r1` EIDs, FHN v1.3 GATT Beacon Actions, DULT anti-stalking service, Wi-Fi SNTP clock sync, low-power tickless light sleep, and Apple Find My dual-network advertising), `SpotApi/CreateBleDevice/provision_serial.py`, `AppleFindMy/generate_apple_key.py`, Flask web map (`app.py`), Android WebView app (`ESP32_Android_App`), and CI/release-hygiene tooling.
+> **Thông báo sửa đổi theo GPL-3.0 §5(a):** Dự án này là bản phái sinh được phát triển thêm từ [leonboe1/GoogleFindMyTools](https://github.com/leonboe1/GoogleFindMyTools) (Bản quyền © 2024 Leon Böttger), phân phối theo giấy phép **GNU General Public License v3.0** ([LICENSE](LICENSE)). Các bổ sung chính (2025–2026) gồm: `ESP32FirmwareV2` (`v2.1.0` — xoay EID `SECP160r1`, GATT `Beacon Actions` chuẩn FHN v1.3, dịch vụ chống theo dõi `DULT`, đồng bộ đồng hồ Wi-Fi SNTP, tối ưu nguồn tickless/light sleep và phát song song Apple Find My), `SpotApi/CreateBleDevice/provision_serial.py`, `AppleFindMy/generate_apple_key.py`, bản đồ web Flask (`app.py`), app Android WebView (`ESP32_Android_App`), GitHub Actions CI và script kiểm toán bảo mật.
 
 ---
 
-## Architecture (Zero Extra Hardware)
+## Kiến trúc hệ thống (Không cần thêm linh kiện ngoài)
 
-Only a standard ESP32 dev board and a USB cable are required — no external RTC, buzzer, or separate crypto IC is mandatory.
+Chỉ cần **đúng 1 bo mạch ESP32** và cáp USB — không bắt buộc chip RTC ngoài, thạch anh 32.768 kHz, còi buzzer hay chip bảo mật rời.
 
 ```text
 +-------------------------------------------------------------------+
 |                     ESP32 SoC (ESP32FirmwareV2 v2.1.0)            |
 |                                                                   |
 |  [NVS "fmdn"]  EIK (32B) | Account Key (16B) | pair_date | clock  |
-|                Wi-Fi creds (optional) | Apple P-224 keys (1..16)  |
+|                Wi-Fi SNTP (tùy chọn) | Apple P-224 keys (1..16)   |
 |                                                                   |
 |  [BLE / NimBLE]                                                   |
-|   +-- Google Find Hub: 0xFEAA Rotating SECP160r1 EID (1024 s)     |
+|   +-- Google Find Hub: 0xFEAA xoay EID SECP160r1 (1024 giây)      |
 |   +-- Fast Pair GATT:  0xFE2C Beacon Actions (Ring / UTP / Params)|
-|   +-- DULT ANOS GATT:  15190001-... Anti-Stalking Non-Owner Svc   |
-|   +-- Apple Find My:   0x004C Offline Finding (1..16 P-224 keys)  |
+|   +-- DULT ANOS GATT:  15190001-... Chống theo dõi (Non-Owner)    |
+|   +-- Apple Find My:   0x004C Offline Finding (1..16 khóa P-224)  |
 |                                                                   |
-|  [Power & Time]                                                   |
-|   +-- Tickless Idle + Light Sleep + 2000 ms Adv Interval          |
-|   +-- Optional Wi-Fi SNTP burst sync (auto-shuts Wi-Fi off)       |
+|  [Nguồn & Thời gian]                                              |
+|   +-- Tickless Idle + BLE Modem/Light Sleep + chu kỳ phát 2000 ms |
+|   +-- Tự đồng bộ giờ qua Wi-Fi SNTP (bật <=15s rồi tắt hẳn Wi-Fi) |
 +-------------------------------+-----------------------------------+
-                                | BLE Crowdsourcing
+                                | Sóng BLE cộng đồng (Crowdsourcing)
             +-------------------+-------------------+
             v                                       v
-  Nearby Android Devices                  Nearby Apple Devices
-  (Google Find Hub Network)               (Apple Find My Network)
+   Thiết bị Android xung quanh             Thiết bị Apple xung quanh
+   (Mạng Google Find Hub)                  (Mạng Apple Find My)
             |                                       |
             v                                       v
-  GoogleFindMyTools Python Backend        OpenHaystack / FindMy.py /
-  + Flask Web Map (`app.py`)              macless-haystack
-  + Android App (`ESP32_Android_App`)
+   App/Web Google Find Hub                 OpenHaystack / FindMy.py /
+   + Backend Python & Flask (`app.py`)     macless-haystack
+   + App Android (`ESP32_Android_App`)
 ```
 
+> **Lưu ý về cơ chế hoạt động:** Không cần cắm máy tính 24/7. Bạn chỉ cần cắm USB **1 lần duy nhất** để nạp firmware & cấp phát khóa; sau đó rút ra cấp nguồn độc lập là mạch tự xoay EID và định vị toàn cầu trên **app/web Google Find Hub** (điện thoại Android đăng nhập cùng tài khoản sẽ tự tính và gia hạn EID mới, không còn phải chạy `main.py` mỗi 4 ngày như bản tĩnh cũ).
+
 ---
 
-## Supported ESP32 Chips (6-Chip Matrix)
+## Bảng hỗ trợ các dòng chip ESP32 (6 dòng có BLE)
 
-| Target | Architecture | BLE Stack Mode | Dual-Network Advertising | Wi-Fi SNTP Sync | Default Button / LED GPIO |
+| Dòng chip | Kiến trúc | Chế độ BLE | Quảng bá đa mạng (Dual-Network) | Wi-Fi SNTP | Nút BOOT / LED mặc định |
 |---|---|---|---|---|---|
-| `esp32` | Xtensa LX6 | BLE 4.2 Legacy | Time-multiplexed (6 s Google / 4 s Apple) | Yes | Button `GPIO 0` / LED `GPIO 2` |
-| `esp32c2` | RISC-V | BLE 5.0 Extended | Multi-instance simultaneous | Yes | Button `GPIO 9` / LED disabled (`-1`) |
-| `esp32c3` | RISC-V | BLE 5.0 Extended | Multi-instance simultaneous | Yes | Button `GPIO 9` / LED `GPIO 8` |
-| `esp32c6` | RISC-V | BLE 5.0 Extended | Multi-instance simultaneous | Yes | Button `GPIO 9` / LED `GPIO 15` |
-| `esp32h2` | RISC-V | BLE 5.0 Extended | Multi-instance simultaneous | No (no Wi-Fi radio) | Button `GPIO 9` / LED disabled (`-1`) |
-| `esp32s3` | Xtensa LX7 | BLE 5.0 Extended | Multi-instance simultaneous | Yes | Button `GPIO 0` / LED disabled (`-1`) |
+| `esp32` | Xtensa LX6 | BLE 4.2 Legacy | Luân phiên (6s Google / 4s Apple) | Có | Nút `GPIO 0` / LED `GPIO 2` |
+| `esp32c2` | RISC-V | BLE 5.0 Extended | Phát song song 2 instance | Có | Nút `GPIO 9` / Tắt LED (`-1`) |
+| `esp32c3` | RISC-V | BLE 5.0 Extended | Phát song song 2 instance | Có | Nút `GPIO 9` / LED `GPIO 8` |
+| `esp32c6` | RISC-V | BLE 5.0 Extended | Phát song song 2 instance | Có | Nút `GPIO 9` / LED `GPIO 15` |
+| `esp32h2` | RISC-V | BLE 5.0 Extended | Phát song song 2 instance | Không (không có Wi-Fi) | Nút `GPIO 9` / Tắt LED (`-1`) |
+| `esp32s3` | Xtensa LX7 | BLE 5.0 Extended | Phát song song 2 instance | Có | Nút `GPIO 0` / Tắt LED (`-1`) |
 
-> **Unsupported chips:** `esp32s2` and `esp32p4` do **not** have a Bluetooth/BLE radio and cannot be used as BLE trackers.
+> **Không hỗ trợ:** `esp32s2` và `esp32p4` **không có phần cứng Bluetooth/BLE** nên không thể làm BLE tracker.
 
 ---
 
-## Quick Start (English)
+## Hướng dẫn bắt đầu nhanh
 
-### 1. Prerequisites & Python Setup
+### 1. Cài đặt môi trường Python
 
 > [!CAUTION]
-> Keep **Google Chrome** and **Python (3.11+)** up to date for initial Google authentication.
+> Hãy cập nhật **Google Chrome** và **Python (3.11+)** lên phiên bản mới nhất trước khi đăng nhập Google lần đầu.
 
 ```bash
 python -m venv venv
-# Windows:
+# Windows (PowerShell):
 venv\Scripts\activate
 # Linux / macOS:
 source venv/bin/activate
@@ -75,166 +81,150 @@ pip install -r requirements.txt
 pip install flask pyserial bleak
 ```
 
-Copy `.env.example` to `.env` only if you want optional Firebase RTDB mirroring or ChromeDriver overrides:
+Nếu muốn bật tùy chọn đồng bộ tọa độ sang Firebase RTDB hoặc tùy chỉnh ChromeDriver, sao chép `.env.example` thành `.env`:
 
 ```bash
 cp .env.example .env
 ```
 
-First-time Google login (stores encrypted session tokens locally in `Auth/secrets.json`, which is gitignored):
+Đăng nhập Google lần đầu (token phiên làm việc lưu cục bộ tại `Auth/secrets.json`, đã nằm trong `.gitignore`):
 
 ```bash
 python main.py
 ```
 
-### 2. Build & Flash `ESP32FirmwareV2` (Package A)
+### 2. Biên dịch & nạp `ESP32FirmwareV2` (Gói A)
 
-Requires **ESP-IDF v5.2.7** (see [ESP32FirmwareV2/README.md](ESP32FirmwareV2/README.md) for Windows PowerShell helper scripts and GPIO configuration).
+Yêu cầu **ESP-IDF `v5.2.7`** (xem thêm [ESP32FirmwareV2/README.md](ESP32FirmwareV2/README.md) để tùy chỉnh GPIO nút bấm/LED/buzzer và hướng dẫn PowerShell trên Windows).
 
-```bash
+```powershell
+# Windows (PowerShell)
 cd ESP32FirmwareV2
-idf.py set-target esp32        # or esp32c2, esp32c3, esp32c6, esp32h2, esp32s3
-idf.py build
-idf.py -p COM5 flash           # replace COM5 with your serial port (/dev/ttyUSB0 on Linux)
+.\build.ps1 esp32 flash -Port COM5     # Đổi esp32 thành esp32c2/c3/c6/h2/s3 nếu dùng chip khác
 ```
 
-### 3. One-Time USB Provisioning (Google Find Hub + Wi-Fi SNTP)
+```bash
+# Linux / macOS / CMD chuẩn ESP-IDF
+cd ESP32FirmwareV2
+idf.py set-target esp32                # hoặc esp32c2, esp32c3, esp32c6, esp32h2, esp32s3
+idf.py build
+idf.py -p /dev/ttyUSB0 flash           # thay cổng serial tương ứng
+```
 
-Close `idf.py monitor` first to free the serial port, then run from the repository root:
+### 3. Cấp phát khóa 1 lần qua USB (Google Find Hub + Wi-Fi SNTP)
+
+Đóng `idf.py monitor` (nếu đang mở) để giải phóng cổng COM, sau đó chạy từ thư mục gốc repo:
 
 ```bash
-# Register a rotating FHN v2 tracker with Google and write EIK + Account Key + clock + pair_date to NVS
+# Đăng ký tracker xoay FHN v2 lên Google và ghi EIK + Account Key + clock + pair_date vào NVS
 python -m SpotApi.CreateBleDevice.provision_serial --port COM5 --name "ESP32-FHN-V2"
 
-# Optional: configure Wi-Fi SNTP so the ESP32 automatically corrects clock drift after reboots
+# (Tùy chọn) Lưu Wi-Fi để mạch tự đồng bộ lại đồng hồ sau khi mất nguồn
 python -m SpotApi.CreateBleDevice.provision_serial --port COM5 \
-  --wifi-ssid "YourWiFiSSID" --wifi-pass "YourWiFiPassword" --sync-ntp
+  --wifi-ssid "TenWiFi" --wifi-pass "MatKhauWiFi" --sync-ntp
 ```
 
-Useful maintenance commands (never re-register on Google when used standalone):
+Một số lệnh kiểm tra & bảo trì hữu ích (không tạo thiết bị trùng trên Google):
 
 ```bash
-# Inspect status & BLE MAC
+# Xem trạng thái, MAC, EID hiện tại
 python -m SpotApi.CreateBleDevice.provision_serial --port COM5 --status-only
 
-# Offline dry-run (no Google API calls, no flash writes)
+# Chạy thử offline (không gọi API Google, không ghi flash)
 python -m SpotApi.CreateBleDevice.provision_serial --port COM5 --dry-run
 
-# Manually re-sync FMDN clock offset from host PC
+# Đồng bộ lại đồng hồ FMDN từ máy tính
 python -m SpotApi.CreateBleDevice.provision_serial --port COM5 --sync-clock now
 
-# Clear Wi-Fi credentials or factory reset tracker NVS
+# Xóa cấu hình Wi-Fi hoặc factory reset NVS của tracker
 python -m SpotApi.CreateBleDevice.provision_serial --port COM5 --clear-wifi
 python -m SpotApi.CreateBleDevice.provision_serial --port COM5 --reset
 ```
 
-### 4. Dual-Network Apple Find My Setup (Package C — Optional)
+### 4. Bật thêm mạng Apple Find My — Dual-Network (Gói C, tùy chọn)
 
-Broadcast standard Apple Offline Finding (`0x004C`, `SECP224r1`) advertisements alongside Google Find Hub:
+Phát chuẩn **Apple Offline Finding (`0x004C`, `SECP224r1`)** song song với Google Find Hub để cả iPhone lẫn Android đi ngang đều báo vị trí:
 
 ```bash
-# 1. Generate 1..16 SECP224r1 keypairs (writes my_tracker.keys + my_tracker.json — NEVER commit these!)
+# 1. Sinh 1..16 cặp khóa SECP224r1 (tạo my_tracker.keys + my_tracker.json — TUYỆT ĐỐI không commit!)
 python AppleFindMy/generate_apple_key.py --count 2 --out my_tracker --port COM5
 
-# 2. Provision the public key(s) to ESP32 NVS (accepts 56-hex, .json, or .keys file)
+# 2. Nạp public key xuống NVS của ESP32 (nhận chuỗi 56-hex, file .json hoặc .keys)
 python -m SpotApi.CreateBleDevice.provision_serial --port COM5 \
   --apple-key my_tracker.json --apple-status
 ```
 
-Import `my_tracker.keys` into **OpenHaystack**, **macless-haystack**, or **FindMy.py** to decrypt Apple Find My crowdsourced location reports.
+Nhập file `my_tracker.keys` vào **OpenHaystack**, **macless-haystack**, hoặc **FindMy.py** để giải mã báo cáo vị trí từ mạng Apple Find My.
 
-### 5. Web Map Dashboard & Android Companion App
+### 5. Kiểm tra trên Google Find Hub & Bản đồ web / App Android
 
-Start the local Flask + Leaflet map server:
+- **Cách chính (không cần PC):** Mở app **Google Find Hub** trên Android (hoặc [google.com/android/find](https://www.google.com/android/find)) cùng tài khoản Google. Trên web, nếu thấy hộp vàng **"Xác minh danh tính của bạn"**, hãy bấm vào và nhập mã khóa màn hình Android để giải mã E2EE vị trí.
+- **Cách phụ (bản đồ web riêng):**
+  ```bash
+  python app.py
+  # Truy cập http://127.0.0.1:5000
+  ```
+  Các endpoint hỗ trợ:
+  - `GET /` — Giao diện bản đồ Leaflet.js
+  - `GET /api/devices` — Danh sách tracker kèm cờ `is_rotating` (cache 60s; thêm `?refresh=1` để làm mới)
+  - `GET /api/data` — Tọa độ đã lưu trong `locations.json`
+  - `POST /api/force-update?device=<canonic_id>` — Yêu cầu cập nhật vị trí bất đồng bộ qua FCM
+  - `POST /api/force-update-sync?device=<canonic_id>` — Yêu cầu cập nhật vị trí đồng bộ, trả về JSON mới nhất
+- **App Android WebView (`ESP32_Android_App`):** Mở bằng Android Studio (`compileSdk = 34`, `minSdk = 24`). Lần đầu mở app (hoặc qua menu **Server URL**), nhập `http://<IP_MAY_TINH>:5000` (được lưu trong `SharedPreferences`).
+
+---
+
+## Xử lý sự cố thường gặp
+
+- **Trang web Google Find Hub hiện bản đồ trống & ô vàng *"Xác minh danh tính của bạn"*:** Trình duyệt chưa mở khóa mã hóa đầu cuối (E2EE) — bấm vào ô vàng và nhập mã PIN / hình vẽ / mật khẩu mở khóa điện thoại Android.
+- **Đăng nhập Google báo `BadAuthentication` hoặc `KeyError: 'Auth'`:** Token cũ trong `Auth/secrets.json` đã hết hạn — đổi tên `Auth/secrets.json` thành `.bak` rồi chạy lại để đăng nhập mới qua Chrome.
+- **Chrome bị tự đóng hết tab khi đăng nhập:** Đặt biến môi trường `GFMT_KEEP_CHROME=1` trước khi chạy script.
+- **Sai phiên bản ChromeDriver:** Đặt `GFMT_CHROME_VERSION_MAIN=<phiên_bản_chính>` (ví dụ `134` hoặc `159`) nếu tự nhận diện gặp lỗi.
+- **Lỗi *"Your encryption data is locked on your device"*:** Đăng nhập tài khoản Google trên điện thoại Android → *Cài đặt → Google → Tất cả dịch vụ → Tìm thiết bị / Trung tâm tìm thiết bị → Tìm thiết bị ngoại tuyến* → bật *"Với mạng ở mọi khu vực"* (hoặc *"chỉ ở khu vực đông người"*).
+- **Thiết bị ngừng cập nhật sau khi mất điện lâu:** Đồng bộ lại đồng hồ qua Wi-Fi SNTP (`--sync-ntp`) hoặc qua USB (`--sync-clock now`).
+- **Lỗi `ssl.SSLCertVerificationError` trên Windows:** Cập nhật chứng chỉ CA hoặc làm theo [hướng dẫn này](https://stackoverflow.com/a/53310545).
+- **Firmware cũ (bản dự phòng):** Firmware EID tĩnh gốc nằm nguyên vẹn tại [ESP32Firmware/](ESP32Firmware/README.md); firmware Zephyr nằm tại [ZephyrFirmware/](ZephyrFirmware/README.md).
+
+---
+
+## Kiểm thử & Kiểm toán trước khi xuất bản
 
 ```bash
-python app.py
-# Open http://127.0.0.1:5000
-```
-
-Available HTTP endpoints:
-- `GET /` — Leaflet.js tracking map UI
-- `GET /api/devices` — Lists Find Hub trackers with `is_rotating` status (cached 60 s; pass `?refresh=1` to bypass)
-- `GET /api/data` — Returns saved coordinates from `locations.json`
-- `POST /api/force-update?device=<canonic_id>` — Triggers async FCM location refresh (defaults to first tracker if `device` is omitted)
-- `POST /api/force-update-sync?device=<canonic_id>` — Blocking location refresh returning updated JSON
-
-**Android WebView App (`ESP32_Android_App`):** Open in Android Studio (`compileSdk = 34`, `minSdk = 24`). On first launch (or via the **Server URL** menu option), enter `http://<YOUR_SERVER_IP>:5000`; the URL is persisted in `SharedPreferences`.
-
----
-
-## Hướng dẫn nhanh (Tiếng Việt)
-
-1. **Cài Python & thư viện:**
-   ```powershell
-   pip install -r requirements.txt
-   pip install flask pyserial bleak
-   python main.py   # Đăng nhập Google lần đầu (lưu vào Auth/secrets.json)
-   ```
-2. **Biên dịch & nạp `ESP32FirmwareV2` (ESP-IDF v5.2.7):**
-   ```powershell
-   cd ESP32FirmwareV2
-   .\build.ps1 esp32 flash -Port COM5   # Hỗ trợ: esp32, esp32c2, esp32c3, esp32c6, esp32h2, esp32s3
-   ```
-3. **Nạp khóa 1 lần qua USB (Google Find Hub + Wi-Fi SNTP):**
-   ```powershell
-   python -m SpotApi.CreateBleDevice.provision_serial --port COM5 --name "ESP32-FHN-V2"
-   python -m SpotApi.CreateBleDevice.provision_serial --port COM5 --wifi-ssid "TenWiFi" --wifi-pass "MatKhau" --sync-ntp
-   ```
-4. **Bật thêm mạng Apple Find My (tùy chọn — chạy song song Google + Apple):**
-   ```powershell
-   python AppleFindMy/generate_apple_key.py --count 1 --out my_apple_key --port COM5
-   python -m SpotApi.CreateBleDevice.provision_serial --port COM5 --apple-key my_apple_key.json --apple-status
-   ```
-5. **Xem bản đồ web:** chạy `python app.py` rồi mở `http://127.0.0.1:5000` (hoặc cài app Android `ESP32_Android_App` và nhập URL server khi mở app).
-
----
-
-## Troubleshooting
-
-- **Chrome closes your active tabs during login:** Set `GFMT_KEEP_CHROME=1` in your environment before running `python main.py` to skip automatic `taskkill`/`pkill` of Chrome.
-- **ChromeDriver version mismatch:** Set `GFMT_CHROME_VERSION_MAIN=<major>` (for example `134`) if auto-detection fails.
-- **"Your encryption data is locked on your device":** Sign in with your Google Account on an Android phone → *Settings → Google → All Services → Find Hub / Find My Device → Find your offline devices* → enable *"With network in all areas"* or *"With network in high-traffic areas only"*.
-- **Tracker stops updating after prolonged power loss:** Re-sync the clock via Wi-Fi SNTP (`--sync-ntp`) or USB (`--sync-clock now`).
-- **Windows `ssl.SSLCertVerificationError`:** Install/update CA certificates or follow [this guide](https://stackoverflow.com/a/53310545).
-- **Legacy firmware backup:** The original static-EID firmware remains untouched in [ESP32Firmware/](ESP32Firmware/README.md); Zephyr firmware is in [ZephyrFirmware/](ZephyrFirmware/README.md).
-
----
-
-## Verification & Release Hygiene
-
-```bash
-# Run Python unit tests
+# Chạy toàn bộ unit test Python
 python -m unittest discover -s tests -v
 
-# Run BLE protocol offline selftest
+# Chạy selftest offline bộ giải mã BLE (Google 0xFEAA + Apple 0x004C)
 python ESP32FirmwareV2/test/ble_test_client.py selftest
 
-# Audit repository before pushing to a public remote
+# Quét trực tiếp sóng BLE xung quanh (cần cài bleak)
+python ESP32FirmwareV2/test/ble_test_client.py scan --timeout 12
+
+# Kiểm toán rò rỉ bí mật trước khi push lên GitHub công khai
 python scripts/public_release_audit.py --ci
 ```
 
 ---
 
-## References & Acknowledgements (Repo tham khảo)
+## Tài liệu & Repo tham khảo
 
-| Project / Specification | Role / What Was Referenced |
+| Dự án / Đặc tả | Vai trò / Nội dung tham khảo |
 |---|---|
-| [leonboe1/GoogleFindMyTools](https://github.com/leonboe1/GoogleFindMyTools) | Upstream base repository (GPL-3.0): Google Find Hub / Spot / Nova APIs, E2EE key backup, `SECP160r1` EID math, and legacy ESP32/Zephyr firmwares. Includes fixes aligned with upstream Issue [#127](https://github.com/leonboe1/GoogleFindMyTools/issues/127) / PR [#128](https://github.com/leonboe1/GoogleFindMyTools/pull/128) (`LocateTracker` requester type) and PR [#113](https://github.com/leonboe1/GoogleFindMyTools/pull/113) (`WinError 6` cleanup). |
-| [bytefoss/esptag](https://github.com/bytefoss/esptag) | Reference ESP-IDF + NimBLE architecture for FHN v1.3 Beacon Actions GATT, `secp160r1` `micro-ecc` integration, EID rotation jitter, and DULT Accessory Non-Owner Service (Apache-2.0, independent reference). |
-| [seemoo-lab/openhaystack](https://github.com/seemoo-lab/openhaystack) | Apple Offline Finding (`0x004C`, `SECP224r1`) 31-byte BLE frame layout, Static Random MAC encoding (`key[0] \| 0xC0`), and `.keys` format. |
-| [malmeloo/FindMy.py](https://github.com/malmeloo/FindMy.py) & [dchristl/macless-haystack](https://github.com/dchristl/macless-haystack) | Open-source tools for querying Apple Find My crowdsourced location reports with generated `SECP224r1` private keys. |
-| [BSkando/GoogleFindMy-HA](https://github.com/BSkando/GoogleFindMy-HA) | Reference `DeviceCapabilities` protobuf schema (`ringingVolumeSupported`) and MCU model ID (`003200`) conventions. |
-| [smaeul/fhn-beacon-tools](https://github.com/smaeul/fhn-beacon-tools) | Local Fast Pair / Find Hub beacon provisioning and BLE tracking concepts. |
-| [nicolabalzano/OpenTracker](https://github.com/nicolabalzano/OpenTracker) & [derGraph/multiTag](https://github.com/derGraph/multiTag) | Dual-network (Google FMDN + Apple Find My) time-multiplexed tracker designs. |
-| [kmackay/micro-ecc](https://github.com/kmackay/micro-ecc) | Lightweight `secp160r1` elliptic curve implementation (bundled via ESP-IDF). |
-| [Google Fast Pair](https://developers.google.com/nearby/fast-pair/specifications/introduction) & [FHN Accessory Spec v1.3](https://developers.google.com/nearby/fast-pair/specifications/extensions/fmdn) | Official public protocol specifications for FHN frames, EID rotation, Beacon Actions, and Unwanted Tracking Protection (UTP). |
-| [IETF DULT Draft](https://datatracker.ietf.org/doc/html/draft-ietf-dult-accessory-protocol) | Detecting Unwanted Location Trackers Accessory Non-Owner Service specification. |
+| [leonboe1/GoogleFindMyTools](https://github.com/leonboe1/GoogleFindMyTools) | Mã nguồn gốc (GPL-3.0): API Spot/Nova Google Find Hub, giải mã khóa E2EE, toán tử EID `SECP160r1` và firmware ESP32/Zephyr cơ bản. Đã tích hợp sửa lỗi tương ứng Issue [#127](https://github.com/leonboe1/GoogleFindMyTools/issues/127) / PR [#128](https://github.com/leonboe1/GoogleFindMyTools/pull/128) (`LocateTracker` requester type) và PR [#113](https://github.com/leonboe1/GoogleFindMyTools/pull/113) (`WinError 6`). |
+| [bytefoss/esptag](https://github.com/bytefoss/esptag) | Kiến trúc tham khảo ESP-IDF + NimBLE cho FHN v1.3 Beacon Actions GATT, wrapper `micro-ecc` cho `secp160r1`, jitter xoay EID và dịch vụ DULT Accessory Non-Owner (Apache-2.0). |
+| [seemoo-lab/openhaystack](https://github.com/seemoo-lab/openhaystack) | Đặc tả frame 31 byte Apple Offline Finding (`0x004C`, `SECP224r1`), mã hóa MAC Static Random (`key[0] \| 0xC0`) và định dạng `.keys`. |
+| [malmeloo/FindMy.py](https://github.com/malmeloo/FindMy.py) & [dchristl/macless-haystack](https://github.com/dchristl/macless-haystack) | Công cụ mã nguồn mở truy vấn báo cáo vị trí mạng Apple Find My từ cặp khóa `SECP224r1`. |
+| [BSkando/GoogleFindMy-HA](https://github.com/BSkando/GoogleFindMy-HA) | Tham khảo schema protobuf `DeviceCapabilities` (`ringingVolumeSupported`) và quy ước Model ID `003200`. |
+| [smaeul/fhn-beacon-tools](https://github.com/smaeul/fhn-beacon-tools) | Tài liệu provisioning cục bộ và theo dõi beacon chuẩn Google Find Hub. |
+| [nicolabalzano/OpenTracker](https://github.com/nicolabalzano/OpenTracker) & [derGraph/multiTag](https://github.com/derGraph/multiTag) | Ý tưởng thiết kế tracker đa mạng luân phiên Google FMDN + Apple Find My. |
+| [kmackay/micro-ecc](https://github.com/kmackay/micro-ecc) | Thư viện toán học đường cong elliptic `secp160r1` gọn nhẹ (tích hợp sẵn trong ESP-IDF). |
+| [Google Fast Pair](https://developers.google.com/nearby/fast-pair/specifications/introduction) & [FHN Accessory Spec v1.3](https://developers.google.com/nearby/fast-pair/specifications/extensions/fmdn) | Đặc tả giao thức công khai của Google cho frame FHN, xoay EID, Beacon Actions và Unwanted Tracking Protection (UTP). |
+| [IETF DULT Draft](https://datatracker.ietf.org/doc/html/draft-ietf-dult-accessory-protocol) | Bản nháp chuẩn IETF phát hiện thiết bị theo dõi không mong muốn (DULT). |
 
 ---
 
-## Security, Privacy & Legal Disclaimer
+## Bảo mật, Quyền riêng tư & Miễn trừ trách nhiệm
 
-- **Never commit secrets:** Keep `Auth/secrets.json*`, `Auth/rotating_trackers.json`, `*.prov.json`, `*.keys`, `*.apple.json`, `locations.json`, and `.env` strictly local (all are listed in `.gitignore`).
-- **Responsible use only:** This project is intended strictly for tracking **your own** personal property and for security/protocol research. Tracking people without consent is illegal and unethical. `ESP32FirmwareV2` implements both Google's **Unwanted Tracking Protection (UTP)** and the **DULT** non-owner anti-stalking service.
-- **No affiliation:** Google, Find Hub, Fast Pair, Apple, Find My, AirTag, and Espressif/ESP32 are trademarks of their respective owners. This project is an independent open-source effort licensed under [GPL-3.0](LICENSE).
+- **Tuyệt đối không commit bí mật:** Giữ `Auth/secrets.json*`, `Auth/rotating_trackers.json`, `*.prov.json`, `*.keys`, `*.apple.json`, `locations.json` và `.env` cục bộ trên máy (toàn bộ đã có trong `.gitignore`).
+- **Lưu ý về `Auth/fcm_receiver.py`:** File này chứa client API key công khai của chính ứng dụng Android Google Find My Device (`com.google.android.apps.adm`, kế thừa từ repo gốc `leonboe1/GoogleFindMyTools`) để đăng ký nhận push FCM — đây **không phải** khóa cá nhân của người dùng.
+- **Sử dụng có trách nhiệm:** Dự án chỉ phục vụ mục đích tìm kiếm **tài sản thuộc sở hữu của bạn** và nghiên cứu giao thức bảo mật. Theo dõi người khác trái phép là hành vi vi phạm pháp luật. `ESP32FirmwareV2` đã tích hợp sẵn **Unwanted Tracking Protection (UTP)** của Google và dịch vụ chống theo dõi **DULT**.
+- **Không liên kết thương hiệu:** Google, Find Hub, Fast Pair, Apple, Find My, AirTag và Espressif/ESP32 là nhãn hiệu của các chủ sở hữu tương ứng. Dự án này độc lập và phát hành theo giấy phép [GPL-3.0](LICENSE).
