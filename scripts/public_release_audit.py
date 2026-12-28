@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -84,9 +85,10 @@ LEGACY_EID_PLACEHOLDERS = {
     "0123456789abcdef0123456789abcdef01234567",
 }
 
-# Upstream public client identifier in Auth/fcm_receiver.py (Google Find My Device Android APK)
-KNOWN_UPSTREAM_PUBLIC_KEYS = {
-    ("Auth/fcm_receiver.py", "AIzaSyD_gko3P392v6how2H7UpdeXQ0v2HLettc"),
+# SHA-256 of upstream public client identifier in Auth/fcm_receiver.py (Google Find My Device Android APK).
+# Stored as a hash so this audit script does not duplicate the literal key string.
+KNOWN_UPSTREAM_PUBLIC_KEY_SHA256 = {
+    ("Auth/fcm_receiver.py", "581277660223e29c55daeea6eba32cc4a2da0cf00c78cc852679b7c33d2e7b35"),
 }
 
 MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024
@@ -209,7 +211,8 @@ def _scan_text_file(rel_posix: str, full_path: Path) -> list[str]:
             )
 
         for key_match in GOOGLE_API_KEY_RE.finditer(line):
-            if (rel_posix, key_match.group(0)) not in KNOWN_UPSTREAM_PUBLIC_KEYS:
+            key_hash = hashlib.sha256(key_match.group(0).encode("utf-8")).hexdigest()
+            if (rel_posix, key_hash) not in KNOWN_UPSTREAM_PUBLIC_KEY_SHA256:
                 findings.append(
                     f"{rel_posix}:{lineno}: Possible hardcoded Google API key detected"
                 )
